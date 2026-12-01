@@ -70,7 +70,7 @@ namespace HM
    {
       String sExplanation;
       
-      if (SPF::Instance()->Test("185.216.75.37", "example@hmailserver.com", "mail.hmailserver.com", sExplanation) != SPF::Pass)
+      if (SPF::Instance()->Test("172.104.245.248", "example@hmailserver.com", "mail.hmailserver.com", sExplanation) != SPF::Pass)
       {
          // Should be allowed. 
          throw;
