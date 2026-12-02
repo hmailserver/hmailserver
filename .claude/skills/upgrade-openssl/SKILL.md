@@ -96,7 +96,7 @@ whether a change was needed.
 Two prebuilt client libraries are compiled against OpenSSL and load
 `libcrypto-3-x64.dll` / `libssl-3-x64.dll` at runtime:
 
-- libpq, in `%hMailServerLibs%\postgresql-15.19\Release\libpq`
+- libpq, in `%hMailServerLibs%\postgresql-15.20\Release\libpq`
 - MariaDB Connector/C, in
   `%hMailServerLibs%\libmariadb-3.4.11\build64\libmariadb\RelWithDebInfo`
 

@@ -94,7 +94,7 @@ Prerequisites:
 Run, from the repository root:
 
    <pre>
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File libraries\build-pgsql.ps1 -Version 15.19
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File libraries\build-pgsql.ps1 -Version 15.20
    </pre>
 
 The script auto-detects the OpenSSL version to link against from the hMailServer project; pass
