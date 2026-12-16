@@ -26,7 +26,8 @@ namespace HM
 {
 
    IMAPFetch::IMAPFetch() :
-      append_space_(false)
+      append_space_(false),
+      queued_bytes_(0)
    {
       
    }
@@ -215,6 +216,7 @@ namespace HM
 
                // Send the actual part
                pConnection->EnqueueWrite(pBuffer);
+               queued_bytes_ += (__int64) pBuffer->GetSize();
             }
             else
             {
@@ -240,10 +242,11 @@ namespace HM
             // Update seen flag in the cached copy of the message...
             pMessage->SetFlagSeen(true);
 
-            Application::Instance()->GetFolderManager()->UpdateMessageFlags(
-               (int) pConnection->GetCurrentFolder()->GetAccountID(), 
+            // The copy may be older than other sessions' flag changes, so only \Seen is written.
+            Application::Instance()->GetFolderManager()->SetMessageSeen(
+               (int) pConnection->GetCurrentFolder()->GetAccountID(),
                (int) pConnection->GetCurrentFolder()->GetID(),
-               pMessage->GetID(), pMessage->GetFlags());
+               pMessage->GetID());
          }
       }
 
@@ -1166,7 +1169,18 @@ namespace HM
    IMAPFetch::SendAndReset_(std::shared_ptr<IMAPConnection> pConnection, String &sOutput)
    {
       pConnection->SendAsciiData(sOutput);
+      queued_bytes_ += sOutput.GetLength();
       sOutput = "";
+   }
+
+   bool
+   IMAPFetch::ShouldPause()
+   {
+      if (queued_bytes_ < PauseAfterBytes)
+         return false;
+
+      queued_bytes_ = 0;
+      return true;
    }
 
    void

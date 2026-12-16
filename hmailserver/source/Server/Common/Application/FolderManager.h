@@ -20,6 +20,9 @@ namespace HM
 
       bool UpdateMessageFlags(int accountID, int folderID, __int64 messageID, int flags);
 
+      // Sets only \Seen, so flags other sessions changed since the caller read the message are kept.
+      bool SetMessageSeen(int accountID, int folderID, __int64 messageID);
+
 	private:
 
 

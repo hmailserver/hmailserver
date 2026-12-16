@@ -121,6 +121,35 @@ namespace HM
       return PersistentMessage::SaveFlags(message);
    }
 
+   bool
+   FolderManager::SetMessageSeen(int accountID, int folderID, __int64 messageID)
+   {
+      std::shared_ptr<IMAPFolders> folders;
+      if (accountID > 0)
+         folders = IMAPFolderContainer::Instance()->GetFoldersForAccount(accountID);
+      else
+         folders = IMAPFolderContainer::Instance()->GetPublicFolders();
+
+      if (!folders)
+         return false;
+
+      std::shared_ptr<IMAPFolder> folder = folders->GetItemByDBIDRecursive(folderID);
+      if (!folder)
+         return false;
+
+      std::shared_ptr<Message> message = folder->GetMessages()->GetItemByDBID(messageID);
+
+      if (!message)
+         return false;
+
+      // Checked here, since the caller's copy may be stale.
+      if (message->GetFlagSeen())
+         return true;
+
+      message->SetFlagSeen(true);
+      return PersistentMessage::SaveFlags(message);
+   }
+
 
    
 } 

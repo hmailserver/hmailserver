@@ -267,6 +267,49 @@ namespace RegressionTests.Shared
       }
 
       /// <summary>
+      ///    Receives the available data. Latin-1 keeps each byte as one char, so 8-bit bytes and octet counts are kept.
+      /// </summary>
+      public string Receive(Encoding encoding)
+      {
+         var messageData = new StringBuilder();
+         var buffer = new byte[2048];
+
+         do
+         {
+            Stream stream = IsSslConnection ? (Stream) _sslStream : _tcpClient.GetStream();
+
+            if (!stream.CanRead)
+               return "";
+
+            var bytesRead = stream.Read(buffer, 0, buffer.Length);
+            messageData.Append(encoding.GetString(buffer, 0, bytesRead));
+         } while (_tcpClient.Available > 0);
+
+         return messageData.ToString();
+      }
+
+      /// <summary>
+      ///    Like Receive(Encoding), but throws a TimeoutException if no data arrives within the timeout.
+      /// </summary>
+      public string Receive(Encoding encoding, TimeSpan timeout)
+      {
+         _tcpClient.ReceiveTimeout = Math.Max(1, (int) timeout.TotalMilliseconds);
+
+         try
+         {
+            return Receive(encoding);
+         }
+         catch (IOException e) when ((e.InnerException as SocketException)?.SocketErrorCode == SocketError.TimedOut)
+         {
+            throw new TimeoutException("No data received within " + timeout, e);
+         }
+         finally
+         {
+            _tcpClient.ReceiveTimeout = 0;
+         }
+      }
+
+      /// <summary>
       ///    Waits for the remote end to close the connection. Data received meanwhile is discarded.
       ///    Returns false if the connection is still open when the timeout expires.
       /// </summary>

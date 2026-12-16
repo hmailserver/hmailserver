@@ -5,6 +5,7 @@
 
 
 #include "IMAPNotificationClient.h"
+#include "IMAPResult.h"
 #include "../common/TCPIP/TCPConnection.h"
 
 
@@ -140,6 +141,10 @@ namespace HM
 
       void SetCommandBuffer(const String &sval);
 
+      // Continues a command that returned ResultPending once its responses have been sent.
+      // The connection holds the function, so the function must not hold the connection.
+      typedef std::function<IMAPResult(std::shared_ptr<IMAPConnection>)> CommandContinuation;
+      void SetCommandContinuation(const String &tag, CommandContinuation continuation);
 
    protected:
 
@@ -153,7 +158,8 @@ namespace HM
       virtual void OnExcessiveDataReceived();
       virtual void OnConnectionTimeout();
       virtual void LogSentData(const AnsiString &log_data);
-            
+      virtual void OnDataSent();
+
       eIMAPCommandType GetCommandType(String & sCommand);
 
       std::map<eIMAPCommandType, std::shared_ptr<IMAPCommand> > mapCommandHandlers;
@@ -176,7 +182,15 @@ namespace HM
       int GetLiteralSize_(const String &sCommand);
 
       bool AnswerCommand(std::shared_ptr<IMAPClientCommand> command);
+
+      // Finishes a command: sends NO or BAD, or the delayed notification after OK. Returns true
+      // if the next command should be read.
+      bool HandleCommandResult_(const String &sCommandTag, const IMAPResult &result);
+
       std::shared_ptr<const Account> account_;
+
+      String continuation_tag_;
+      CommandContinuation continuation_;
 
       std::shared_ptr<IMAPFolders> imap_folders_;
       std::shared_ptr<IMAPFolders> public_imap_folders_;

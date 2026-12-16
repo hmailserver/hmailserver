@@ -14,7 +14,9 @@ namespace HM
          ResultOK = 1,
          ResultBad = 2,
          ResultNo = 3,
-         ResultOKSupressRead = 4
+         ResultOKSupressRead = 4,
+         // The command waits for its responses to be sent, and the connection continues it.
+         ResultPending = 5
       };
       
       IMAPResult();

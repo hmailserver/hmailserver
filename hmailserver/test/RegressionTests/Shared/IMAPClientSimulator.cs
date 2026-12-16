@@ -3,6 +3,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using NUnit.Framework;
 using RegressionTests.Infrastructure;
@@ -561,9 +563,46 @@ namespace RegressionTests.Shared
          return sData;
       }
 
+      /// <summary>
+      ///    Appends a message and returns the full server response, including the tagged line.
+      /// </summary>
+      public string Append(string folderName, string messageData)
+      {
+         return SendSingleCommandWithLiteral("A40 APPEND \"" + folderName + "\" {" + messageData.Length + "}", messageData);
+      }
+
       public void SendRaw(string s)
       {
          _tcpConnection.Send(s);
+      }
+
+      /// <summary>
+      ///    Reads until the tagged response with the tag, with each byte as one char. Only the end is searched,
+      ///    so a large response is read in linear time.
+      /// </summary>
+      public string ReceiveTaggedResponse(string tag, TimeSpan timeout)
+      {
+         var latin1 = Encoding.GetEncoding(28591);
+         var stopTime = DateTime.Now + timeout;
+         var taggedLine = new Regex("\r\n" + Regex.Escape(tag) + " [^\r\n]*\r\n$");
+         var result = new StringBuilder();
+
+         while (true)
+         {
+            var remaining = stopTime - DateTime.Now;
+            if (remaining <= TimeSpan.Zero)
+               Assert.Fail("Timeout while waiting for data.");
+
+            var data = _tcpConnection.Receive(latin1, remaining);
+            if (data.Length == 0)
+               Assert.Fail("The server closed the connection.");
+
+            result.Append(data);
+
+            var tailStart = Math.Max(0, result.Length - 1024);
+            if (taggedLine.IsMatch(result.ToString(tailStart, result.Length - tailStart)))
+               return result.ToString();
+         }
       }
 
       public string SendSingleCommand(string command)
