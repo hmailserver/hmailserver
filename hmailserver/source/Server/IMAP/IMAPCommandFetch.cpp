@@ -55,11 +55,6 @@ namespace HM
       if (!StringParser::ValidateString(sMailNo, "01234567890,.:*"))
          return IMAPResult(IMAPResult::ResultBad, "Incorrect mail number");
       
-      IMAPResult result = pFetch->DoForMails(pConnection, sMailNo, pArgument);
-
-      if (result.GetResult() == IMAPResult::ResultOK)
-         pConnection->SendAsciiData(pArgument->Tag() + " OK FETCH completed\r\n");
-
-      return result;
+      return IMAPCommandRangeAction::Run(pConnection, pFetch, sMailNo, pArgument, "FETCH completed");
    }
 }

@@ -202,6 +202,7 @@ namespace HM
 
             PersistentMessage::DeleteObject(message);
             iterMessage = vecObjects.erase(iterMessage);
+            removal_count_++;
          }
          else
             iterMessage++;

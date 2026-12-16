@@ -27,9 +27,15 @@ namespace HM
       // Fetch what still exists, then report that the rest is gone (RFC 2180 4.1.3).
       virtual MissingMessagePolicy GetMissingMessagePolicy() const { return MissingMessagePolicy::ReportAfterActing; }
 
-      
+   protected:
+
+      virtual bool ShouldPause();
+
    private:
-      
+
+      // Responses queued before the next message waits for them to be sent.
+      static const __int64 PauseAfterBytes = 1024 * 1024;
+
       String CreateEnvelopeStructure_(MimeHeader& oHeader);
       String GetPartStructure_(std::shared_ptr<MimeBody> oPart, bool includeExtensionData, int iRecursion);
       String IteratePartRecursive_(std::shared_ptr<MimeBody> oPart, bool includeExtensionData, int iRecursion);
@@ -51,6 +57,9 @@ namespace HM
       bool GetMessageBodyNeeded_(std::shared_ptr<IMAPFetchParser> pParser);
 
       bool append_space_;
+
+      // Bytes queued since the command last paused.
+      __int64 queued_bytes_;
 
       std::shared_ptr<IMAPFetchParser> parser_;
 

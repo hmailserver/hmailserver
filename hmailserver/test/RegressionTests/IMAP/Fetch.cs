@@ -3,6 +3,8 @@
 
 using System;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using hMailServer;
 using NUnit.Framework;
 using RegressionTests.Infrastructure;
@@ -947,6 +949,100 @@ namespace RegressionTests.IMAP
          Assert.IsTrue(result.Contains("BODY[TEXT]<0> {5}"), result);
 
          sim.Disconnect();
+      }
+
+      [TestCase("FETCH")]
+      [TestCase("UID FETCH")]
+      [Description("A FETCH of more than 1 MB pauses until its responses are sent, then completes before the next command is answered.")]
+      public void FetchLargerThanOnePauseCompletesBeforeTheNextCommand(string command)
+      {
+         var account = SingletonProvider<TestSetup>.Instance.AddAccount(_domain, "test@example.test", "test");
+
+         var message = "Subject: Test\r\n\r\n" + string.Concat(Enumerable.Repeat(new string('x', 1022) + "\r\n", 600));
+
+         var sim = new ImapClientSimulator();
+         sim.ConnectAndLogon(account.Address, "test");
+         for (int i = 0; i < 3; i++)
+            sim.Append("INBOX", message);
+         sim.SelectFolder("INBOX");
+
+         sim.SendRaw("A17 " + command + " 1:* BODY.PEEK[]\r\nA18 NOOP\r\n");
+
+         var result = sim.ReceiveTaggedResponse("A18", TimeSpan.FromSeconds(30));
+         Assert.AreEqual(3, Regex.Matches(result, @"BODY\[\] \{\d+\}").Count);
+
+         var tail = result.Substring(Math.Max(0, result.Length - 1000));
+         StringAssert.Contains("\r\nA17 OK", tail);
+         Assert.Less(tail.IndexOf("\r\nA17 OK"), tail.IndexOf("\r\nA18 OK"), tail);
+
+         sim.Disconnect();
+      }
+
+      [TestCase("FETCH 1:* BODY[]", "A17 OK FETCH completed")]
+      [TestCase("UID FETCH 1:* BODY[]", "A17 OK UID completed")]
+      [Description("The client reads nothing, so the server stops once the socket buffers are full instead of queuing the folder in memory.")]
+      public void FetchOfManyLargeMessagesWaitsForTheClientToRead(string command, string completed)
+      {
+         const int messageCount = 20;
+         var message = "Subject: Test\r\n\r\n" + string.Concat(Enumerable.Repeat(new string('x', 1022) + "\r\n", 1024));
+
+         var account = SingletonProvider<TestSetup>.Instance.AddAccount(_domain, "test@example.test", "test");
+
+         // Without PEEK, FETCH marks each message \Seen when it reads it.
+         Func<int, bool> isSeen = index => account.IMAPFolders.get_ItemByName("INBOX").Messages[index].get_Flag(eMessageFlag.eMFSeen);
+
+         var sim = new ImapClientSimulator();
+         sim.ConnectAndLogon(account.Address, "test");
+         for (int i = 0; i < messageCount; i++)
+            sim.Append("INBOX", message);
+         sim.SelectFolder("INBOX");
+
+         sim.SendRaw("A17 " + command + "\r\n");
+         Assert.IsTrue(Poll.Until(TimeSpan.FromSeconds(10), () => isSeen(0)), "The FETCH did not start.");
+
+         Assert.IsFalse(Poll.Until(TimeSpan.FromSeconds(2), () => isSeen(messageCount - 1)),
+            "The last message was read before the client had read the first.");
+
+         var result = sim.ReceiveTaggedResponse("A17", TimeSpan.FromSeconds(60));
+         Assert.AreEqual(messageCount, Regex.Matches(result, @"BODY\[\] \{\d+\}").Count);
+         Assert.IsTrue(result.EndsWith("\r\n" + completed + "\r\n"), result.Substring(Math.Max(0, result.Length - 200)));
+         Assert.IsTrue(isSeen(messageCount - 1));
+
+         sim.Disconnect();
+      }
+
+      [Test]
+      [Description("FETCH sets \\Seen without undoing a flag another session set while FETCH waited for the client.")]
+      public void FetchWaitingForTheClientKeepsFlagSetMeanwhile()
+      {
+         // Enough data that the FETCH waits before it reaches the last message.
+         const int messageCount = 20;
+         var message = "Subject: Test\r\n\r\n" + string.Concat(Enumerable.Repeat(new string('x', 1022) + "\r\n", 1024));
+
+         var account = SingletonProvider<TestSetup>.Instance.AddAccount(_domain, "test@example.test", "test");
+         Func<int, hMailServer.Message> getMessage = index => account.IMAPFolders.get_ItemByName("INBOX").Messages[index];
+
+         var sim = new ImapClientSimulator();
+         sim.ConnectAndLogon(account.Address, "test");
+         for (int i = 0; i < messageCount; i++)
+            sim.Append("INBOX", message);
+         sim.SelectFolder("INBOX");
+
+         sim.SendRaw("A17 UID FETCH 1:* BODY[]\r\n");
+         Assert.IsTrue(Poll.Until(TimeSpan.FromSeconds(10), () => getMessage(0).get_Flag(eMessageFlag.eMFSeen)), "The FETCH did not start.");
+
+         var other = new ImapClientSimulator();
+         other.ConnectAndLogon(account.Address, "test");
+         other.SelectFolder("INBOX");
+         Assert.IsTrue(other.SetFlagOnMessage(messageCount, true, @"\Flagged"));
+         other.Disconnect();
+
+         sim.ReceiveTaggedResponse("A17", TimeSpan.FromSeconds(60));
+         sim.Disconnect();
+
+         var last = getMessage(messageCount - 1);
+         Assert.IsTrue(last.get_Flag(eMessageFlag.eMFSeen));
+         Assert.IsTrue(last.get_Flag(eMessageFlag.eMFFlagged));
       }
    }
 }

@@ -39,6 +39,7 @@
 #include "../common/Tracking/NotificationServer.h"
 
 #include "../Common/Application/IniFileSettings.h"
+#include "../Common/TCPIP/DisconnectedException.h"
 
 #ifdef _DEBUG
 #define DEBUG_NEW new(_NORMAL_BLOCK, __FILE__, __LINE__)
@@ -669,8 +670,6 @@ namespace HM
          iterStr++;
       }
       
-      bool postReceive = false;
-      
       // Report updates on the current folder.
       if (current_folder_)
       {
@@ -678,6 +677,14 @@ namespace HM
       }
 
       IMAPResult result = pCommand->ExecuteCommand(std::dynamic_pointer_cast<IMAPConnection>(shared_from_this()),  pArgument);
+
+      return HandleCommandResult_(sCommandTag, result);
+   }
+
+   bool
+   IMAPConnection::HandleCommandResult_(const String &sCommandTag, const IMAPResult &result)
+   {
+      bool postReceive = false;
 
       if (result.GetResult() == IMAPResult::ResultOK)
       {
@@ -692,7 +699,11 @@ namespace HM
       }
       else if (result.GetResult() == IMAPResult::ResultOKSupressRead)
       {
-         /* We're either disconnecting, or we're starting a TLS session */ 
+         /* We're either disconnecting, or we're starting a TLS session */
+      }
+      else if (result.GetResult() == IMAPResult::ResultPending)
+      {
+         // The command continues in OnDataSent, and the next command is read after it.
       }
       else if (result.GetResult() == IMAPResult::ResultBad)
       {
@@ -711,6 +722,46 @@ namespace HM
 
 
       return postReceive;
+   }
+
+   void
+   IMAPConnection::SetCommandContinuation(const String &tag, CommandContinuation continuation)
+   {
+      continuation_tag_ = tag;
+      continuation_ = continuation;
+   }
+
+   void
+   IMAPConnection::OnDataSent()
+   {
+      if (!continuation_)
+         return;
+
+      // Cleared first, since the command may pause again.
+      CommandContinuation continuation = continuation_;
+      continuation_ = nullptr;
+
+      // A timeout may have queued a disconnect while the command waited.
+      if (GetConnectionState() != StateConnected)
+         return;
+
+      try
+      {
+         IMAPResult result = continuation(std::dynamic_pointer_cast<IMAPConnection>(shared_from_this()));
+
+         if (HandleCommandResult_(continuation_tag_, result))
+            EnqueueRead();
+      }
+      catch (DisconnectedException&)
+      {
+         // The client has disconnected. Not an error.
+      }
+      catch (...)
+      {
+         // Not rethrown, since the write that called this has not been released yet.
+         ErrorManager::Instance()->ReportError(ErrorManager::Medium, 5136, "IMAPConnection::OnDataSent", "An error occurred while continuing a command.");
+         Disconnect_();
+      }
    }
 
    void 

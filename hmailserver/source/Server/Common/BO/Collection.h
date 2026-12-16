@@ -53,6 +53,15 @@ namespace HM
          return (int) vecObjects.size();
       }
 
+      // Increases whenever items are removed, so a caller can tell whether items it looked up
+      // earlier may be gone.
+      unsigned __int64 GetRemovalCount() const
+      {
+         boost::lock_guard<boost::recursive_mutex> guard(_mutex);
+
+         return removal_count_;
+      }
+
 
    protected:
 
@@ -70,6 +79,8 @@ namespace HM
       mutable boost::recursive_mutex _mutex;
 
       std::vector<std::shared_ptr<T> > vecObjects;
+
+      unsigned __int64 removal_count_ = 0;
    };
 
 
@@ -210,12 +221,13 @@ namespace HM
                return false;
 
             vecObjects.erase(iter);
+            removal_count_++;
             return true;
          }
       }
 
       return false;
-   }  
+   }
 
    template <class T, class P> 
    bool Collection<T,P>::DeleteAll()
@@ -229,8 +241,9 @@ namespace HM
       }
 
       vecObjects.clear();
+      removal_count_++;
       return true;
-   } 
+   }
 
    template <class T, class P> 
    bool Collection<T,P>::DeleteItem(unsigned int index)
@@ -243,7 +256,8 @@ namespace HM
       auto iter = vecObjects.begin() + index;
       P::DeleteObject(*iter);
       vecObjects.erase(iter);
-      
+      removal_count_++;
+
       return true;
    }  
 
@@ -276,6 +290,7 @@ namespace HM
       boost::lock_guard<boost::recursive_mutex> guard(_mutex);
 
       vecObjects.clear();
+      removal_count_++;
 
       std::shared_ptr<DALRecordset> pRS = Application::Instance()->GetDBManager()->OpenRecordset(command);
       if (!pRS)
